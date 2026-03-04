@@ -1,0 +1,117 @@
+# Helm Values 模板文件
+# 使用 envsubst 替换环境变量后生成实际 values 文件
+
+replicaCount: ${Replicas}
+
+publicVersionOverride: ${PublicVersion}
+
+image:
+  imageUrl: ${IMAGE_URL}
+  pullPolicy: IfNotPresent
+  
+imagePullSecrets: 
+  - name: vma-harbor
+  
+nameOverride: ""
+fullnameOverride: ""
+
+history:
+  max: 5
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext: 
+  sysctls:
+    - name: net.ipv4.ip_local_port_range
+      value: "1024 65535"
+
+securityContext: 
+  allowPrivilegeEscalation: false
+
+terminationGracePeriodSeconds: 10
+  
+strategy:
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 25%
+  type: RollingUpdate
+
+service:
+  type: ClusterIP
+  port: ${PORT}
+  portCount: ${PORT_COUNT}
+  nodeport:
+    enabled: ${NODEPORT_ENABLED}
+    nodePort: "${NODEPORT_PORT}"
+
+resources:
+  limits:
+    cpu: "${MaxCpu}"
+    memory: "${MaxMen}"
+  requests:
+    cpu: "${MinCpu}"
+    memory: "${MinMen}"
+   
+startupProbe:
+  tcpSocket:
+    port: ${PORT}
+  failureThreshold: 30
+  periodSeconds: 10
+livenessProbe:
+  tcpSocket:
+    port: ${PORT}
+  initialDelaySeconds: 3
+  failureThreshold: 3
+  timeoutSeconds: 30
+  periodSeconds: 30
+readinessProbe:
+  tcpSocket:
+    port: ${PORT}
+  initialDelaySeconds: 3
+  periodSeconds: 5
+
+autoscaling:
+  enabled: ${HPA_ENABLED}
+  minReplicas: ${HPA_MIN_REPLICAS}
+  maxReplicas: ${HPA_MAX_REPLICAS}
+  targetCPUUtilizationPercentage: ${HPA_TARGET_CPU}
+  targetMemoryUtilizationPercentage: ${HPA_TARGET_MEM}
+
+volumes: 
+  - name: localtime
+    hostPath:
+      path: /etc/localtime
+      type: File
+
+volumeMounts: []
+
+nodeSelector: {}
+
+tolerations: []
+
+podAntiAffinity:
+  enabled: ${POD_ANTI_AFFINITY_ENABLED}
+  type: preferred
+  weight: 100
+
+affinity: {}
+
+httpRoute:
+  enabled: ${HTTPROUTE_ENABLED}
+  gatewayName: ${HTTPROUTE_GATEWAY_NAME}
+  gatewayNamespace: ${HTTPROUTE_GATEWAY_NAMESPACE}
+  hostnames: []
+  rules:
+    - path: ${HTTPROUTE_PATH}
+      pathType: ${HTTPROUTE_PATH_TYPE}
+      port: ${PORT}
+      filters: []
+  annotations: {}
+  labels: {}

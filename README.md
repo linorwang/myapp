@@ -4,9 +4,9 @@
 
 ## 快速开始
 
-### 1. 替换配置
+### 方式一：使用 envsubst（推荐）
 
-先设置变量，再用 sed 替换：
+更优雅的方式，使用 envsubst 替换环境变量：
 
 ```bash
 # 必填变量（自己改）
@@ -32,9 +32,25 @@ export PORT_COUNT=1               # 端口数量
 export HTTPROUTE_ENABLED=false    # 是否启用HTTPRoute
 export HTTPROUTE_GATEWAY_NAME="ingress-gateway"  # Gateway名称
 export HTTPROUTE_GATEWAY_NAMESPACE="istio-ingress"  # Gateway命名空间
-export HTTPROUTE_HOSTNAMES=""     # 主机名列表(逗号分隔)
 export HTTPROUTE_PATH="/"         # 路径匹配
 export HTTPROUTE_PATH_TYPE="Prefix" # 路径类型(Prefix/Exact/PathPrefix)
+
+# 使用 envsubst 生成 values 文件并部署
+envsubst < values.template.yaml > values-generated.yaml
+helm upgrade --install myapp . -f values-generated.yaml -n test --create-namespace
+
+# 可选：清理临时文件
+# rm -f values-generated.yaml
+```
+
+### 方式二：使用 sed 替换（旧方式）
+
+```bash
+# 设置变量（同上）
+export Replicas=1
+export PublicVersion=v1
+export IMAGE_URL=myapp:v1
+# ... 其他变量
 
 # 执行替换（注意：使用 | 作为分隔符避免与URL中的 / 冲突）
 sed -i \
@@ -61,17 +77,8 @@ sed -i \
   -e "s|{{HTTPROUTE_PATH}}|${HTTPROUTE_PATH}|g" \
   -e "s|{{HTTPROUTE_PATH_TYPE}}|${HTTPROUTE_PATH_TYPE}|g" \
   values.yaml
-```
 
-**重要：所有占位符必须替换，否则报错！**
-
-### 2. 部署
-
-```bash
-# 安装
-helm install myapp . -n test --create-namespace
-
-# 或升级（推荐）
+# 部署
 helm upgrade --install myapp . -n test --create-namespace
 ```
 
