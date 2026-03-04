@@ -1,0 +1,14 @@
+{{- $hpaEnabled := and (ne .Values.autoscaling.enabled "{{HPA_ENABLED}}") .Values.autoscaling.enabled }}
+{{- if $hpaEnabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "myapp.fullname" . }}
+  labels:
+    {{- include "myapp.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.autoscaling.minReplicas }}
+  selector:
+    matchLabels:
+      {{- include "myapp.selectorLabels" . | nindent 6 }}
+{{- end }}

@@ -1,0 +1,74 @@
+# 示例配置文件 - 展示如何覆盖默认值
+# 使用方法: helm install myapp ./myapp -f values-example.yaml
+
+# 副本数量
+replicaCount: 3
+
+# 应用版本覆盖
+publicVersionOverride: v2
+
+# 镜像配置
+image:
+  imageUrl: myregistry.com/myapp:v2.0.0  # 替换为你的镜像地址
+  pullPolicy: Always  # 生产环境建议使用Always
+
+# 镜像拉取密钥
+imagePullSecrets: 
+  - name: my-registry-secret  # 替换为你的密钥名称
+
+# 服务配置
+service:
+  type: ClusterIP  # ClusterIP 服务总是存在
+  port: 8080  # 修改服务端口
+  # 端口数量配置 - 默认1个端口，如需多个端口请修改此值
+  # 端口号会自动计算: 主端口, 主端口+1, 主端口+2...
+  # 例如: portCount=3, port=8080，则端口为 8080, 8081, 8082
+  portCount: 3
+  nodeport:
+    enabled: true  # 设置为 true 启用 NodePort 服务
+    # 当 enabled 为 true 时，需要设置 nodePort 值 (范围: 30000-32767)
+    # NodePort也会自动计算: 主NodePort, 主NodePort+1, 主NodePort+2...
+    nodePort: 30080  # 可选，如果不设置，Kubernetes 会自动分配
+
+# 资源配置 - 根据实际需求调整
+resources:
+  limits:
+    cpu: "4000m"
+    memory: "4Gi"
+  requests:
+    cpu: "500m"
+    memory: "512Mi"
+
+# 自动扩缩容配置
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# 节点选择器 - 用于调度到特定节点
+nodeSelector:
+  environment: production
+  node-type: application
+
+# 容忍度 - 用于容忍节点污点
+tolerations:
+  - key: "dedicated"
+    operator: "Equal"
+    value: "application"
+    effect: "NoSchedule"
+
+# 亲和性 - 用于Pod调度策略
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values:
+                  - myapp
+          topologyKey: kubernetes.io/hostname

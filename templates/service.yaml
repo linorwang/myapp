@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "myapp.fullname" . }}
+  labels:
+    {{- include "myapp.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+    {{- $portCount := int .Values.service.portCount }}
+    {{- $basePort := int .Values.service.port }}
+    {{- range $i, $e := until $portCount }}
+    - port: {{ add $basePort $i }}
+      targetPort: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+      protocol: TCP
+      name: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+    {{- end }}
+  selector:
+    {{- include "myapp.selectorLabels" . | nindent 4 }}

@@ -1,0 +1,107 @@
+replicaCount: {{Replicas}}
+
+publicVersionOverride: {{PublicVersion}}
+
+image:
+  imageUrl: {{IMAGE_URL}}
+  pullPolicy: IfNotPresent
+  
+imagePullSecrets: 
+  - name: vma-harbor
+  
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext: 
+  sysctls:
+    - name: net.ipv4.ip_local_port_range
+      value: "1024 65535"
+
+securityContext: 
+  allowPrivilegeEscalation: false
+
+# 优雅终止时间（秒）
+terminationGracePeriodSeconds: 10
+  
+strategy:
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 25%
+  type: RollingUpdate
+
+service:
+  type: ClusterIP
+  port: {{PORT}}
+  # 端口数量配置 - 默认1个端口，如需多个端口请修改此值
+  # 端口号会自动计算: 主端口, 主端口+1, 主端口+2...
+  portCount: {{PORT_COUNT}}
+  nodeport:
+    enabled: {{NODEPORT_ENABLED}}
+    # 当 enabled 为 true 时，需要设置 nodePort 值 (范围: 30000-32767)
+    nodePort: "{{NODEPORT_PORT}}"
+
+resources:
+  limits:
+    cpu: "{{MaxCpu}}"
+    memory: "{{MaxMen}}"
+  requests:
+    cpu: "{{MinCpu}}"
+    memory: "{{MinMen}}"
+   
+startupProbe:
+  tcpSocket:
+    port: {{PORT}}
+  failureThreshold: 30
+  periodSeconds: 10
+livenessProbe:
+  tcpSocket:
+    port: {{PORT}}
+  initialDelaySeconds: 3
+  failureThreshold: 3
+  timeoutSeconds: 30
+  periodSeconds: 30
+readinessProbe:
+  tcpSocket:
+    port: {{PORT}}
+  initialDelaySeconds: 3
+  periodSeconds: 5
+
+autoscaling:
+  enabled: false
+  minReplicas: {{HPA_MIN_REPLICAS}}
+  maxReplicas: {{HPA_MAX_REPLICAS}}
+  targetCPUUtilizationPercentage: {{HPA_TARGET_CPU}}
+  targetMemoryUtilizationPercentage: {{HPA_TARGET_MEM}}
+
+volumes: 
+  - name: localtime
+    hostPath:
+      path: /etc/localtime
+      type: File
+
+volumeMounts: []
+# - name: foo
+#   mountPath: "/etc/foo"
+#   readOnly: true
+
+nodeSelector: {}
+
+tolerations: []
+
+podAntiAffinity:
+  enabled: {{POD_ANTI_AFFINITY_ENABLED}}
+  # 反亲和性类型: preferred（优选，默认）或 required（强制）
+  type: preferred
+  # 权重（仅preferred模式有效）
+  weight: 100
+
+affinity: {}
