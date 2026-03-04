@@ -11,9 +11,9 @@ spec:
     {{- $basePort := int .Values.service.port }}
     {{- range $i, $e := until $portCount }}
     - port: {{ add $basePort $i }}
-      targetPort: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+      targetPort: {{ if eq $i 0 }}http{{ else }}http-{{ $i }}{{ end }}
       protocol: TCP
-      name: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+      name: {{ if eq $i 0 }}http{{ else }}http-{{ $i }}{{ end }}
     {{- end }}
   selector:
     {{- include "myapp.selectorLabels" . | nindent 4 }}

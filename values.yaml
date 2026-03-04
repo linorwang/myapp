@@ -109,3 +109,34 @@ podAntiAffinity:
   weight: 100
 
 affinity: {}
+
+# HTTPRoute配置 (Gateway API)
+httpRoute:
+  enabled: {{HTTPROUTE_ENABLED}}
+  # Gateway名称
+  gatewayName: {{HTTPROUTE_GATEWAY_NAME}}
+  # Gateway命名空间 (可选，默认与应用同命名空间)
+  gatewayNamespace: {{HTTPROUTE_GATEWAY_NAMESPACE}}
+  # 主机名列表
+  hostnames: []
+  # - example.com
+  # - www.example.com
+  # 路由规则
+  rules:
+    # 路径匹配规则
+    - path: {{HTTPROUTE_PATH}}
+      pathType: {{HTTPROUTE_PATH_TYPE}} # Prefix, Exact, PathPrefix
+      # 目标服务端口
+      port: {{PORT}}
+      # 过滤器配置 (可选)
+      filters: []
+      # - type: RequestHeaderModifier
+      #   requestHeaderModifier:
+      #     add:
+      #     - name: X-Header-Name
+      #       value: header-value
+
+  # 额外的注解
+  annotations: {}
+  # 额外的标签
+  labels: {}

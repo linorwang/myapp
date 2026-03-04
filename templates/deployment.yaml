@@ -5,8 +5,7 @@ metadata:
   labels:
     {{- include "myapp.labels" . | nindent 4 }}
 spec:
-  {{- $hpaEnabled := eq .Values.autoscaling.enabled "true" }}
-  {{- if not $hpaEnabled }}
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   selector:
@@ -46,7 +45,7 @@ spec:
             {{- $portCount := int .Values.service.portCount }}
             {{- $basePort := int .Values.service.port }}
             {{- range $i, $e := until $portCount }}
-            - name: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+            - name: {{ if eq $i 0 }}http{{ else }}http-{{ $i }}{{ end }}
               containerPort: {{ add $basePort $i }}
               protocol: TCP
             {{- end }}
@@ -74,8 +73,7 @@ spec:
       affinity:
         {{- toYaml .Values.affinity | nindent 8 }}
       {{- else }}
-      {{- $podAntiAffinityEnabled := ne .Values.podAntiAffinity.enabled "false" }}
-      {{- if $podAntiAffinityEnabled }}
+      {{- if .Values.podAntiAffinity.enabled }}
       affinity:
         podAntiAffinity:
           {{- if eq .Values.podAntiAffinity.type "required" }}

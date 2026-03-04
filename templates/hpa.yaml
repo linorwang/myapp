@@ -1,5 +1,4 @@
-{{- $hpaEnabled := eq .Values.autoscaling.enabled "true" }}
-{{- if $hpaEnabled }}
+{{- if .Values.autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:

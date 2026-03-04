@@ -76,3 +76,33 @@ affinity:
                 values:
                   - myapp
           topologyKey: kubernetes.io/hostname
+
+# HTTPRoute配置 (Gateway API)
+httpRoute:
+  enabled: true
+  # Gateway名称
+  gatewayName: ingress-gateway
+  # Gateway命名空间 (可选，默认与应用同命名空间)
+  gatewayNamespace: istio-ingress
+  # 主机名列表
+  hostnames:
+    - myapp.example.com
+    - www.myapp.example.com
+  # 路由规则
+  rules:
+    # 路径匹配规则 - 主路由
+    - path: /
+      pathType: Prefix
+      port: 8080
+      # 过滤器配置 (可选)
+      filters: []
+    # API路由
+    - path: /api
+      pathType: Prefix
+      port: 8081
+  # 额外的注解
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+  # 额外的标签
+  labels:
+    environment: production
