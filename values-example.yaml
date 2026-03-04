@@ -16,6 +16,10 @@ image:
 imagePullSecrets: 
   - name: my-registry-secret  # 替换为你的密钥名称
 
+# Helm 发布历史记录配置
+history:
+  max: 5
+
 # 服务配置
 service:
   type: ClusterIP  # ClusterIP 服务总是存在

@@ -12,6 +12,10 @@ imagePullSecrets:
 nameOverride: ""
 fullnameOverride: ""
 
+# Helm 发布历史记录配置
+history:
+  max: 5
+
 serviceAccount:
   create: true
   automount: true

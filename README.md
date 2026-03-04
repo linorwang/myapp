@@ -40,6 +40,7 @@ sed -i \
   -e "s/{{MinCpu}}/${MinCpu}/g" \
   -e "s/{{MinMen}}/${MinMen}/g" \
   -e "s/{{NODEPORT_ENABLED}}/false/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
 
 # 基本配置 + 启用NodePort + 多端口（3个端口）
@@ -55,6 +56,7 @@ sed -i \
   -e "s/{{MinMen}}/${MinMen}/g" \
   -e "s/{{NODEPORT_ENABLED}}/true/g" \
   -e "s/{{NODEPORT_PORT}}/${NODEPORT_PORT}/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
 
 # 启用HPA + Pod反亲和性 + NodePort + 多端口（推荐配置）
@@ -68,15 +70,17 @@ sed -i \
   -e "s/{{MaxMen}}/${MaxMen}/g" \
   -e "s/{{MinCpu}}/${MinCpu}/g" \
   -e "s/{{MinMen}}/${MinMen}/g" \
-  -e "s/{{HPA_ENABLED}}/true/g" \
   -e "s/{{HPA_MIN_REPLICAS}}/${HPA_MIN_REPLICAS}/g" \
   -e "s/{{HPA_MAX_REPLICAS}}/${HPA_MAX_REPLICAS}/g" \
   -e "s/{{HPA_TARGET_CPU}}/${HPA_TARGET_CPU}/g" \
   -e "s/{{HPA_TARGET_MEM}}/${HPA_TARGET_MEM}/g" \
   -e "s/{{NODEPORT_ENABLED}}/true/g" \
   -e "s/{{NODEPORT_PORT}}/${NODEPORT_PORT}/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
 ```
+
+**注意：** 启用HPA时，需要手动将 `autoscaling.enabled` 设置为 `true`。
 
 ### 部署到Kubernetes
 
@@ -138,9 +142,9 @@ helm upgrade myapp . -n my-namespace
 
 ### HPA（水平自动扩缩容）配置
 
-| 占位符 | 说明 | 示例值 | 默认行为 |
+| 配置项 | 说明 | 示例值 | 默认行为 |
 |--------|------|--------|----------|
-| `{{HPA_ENABLED}}` | 是否启用HPA | `true` / `false` | 不传或非`true`则关闭 |
+| `autoscaling.enabled` | 是否启用HPA | `true` / `false` | `false` |
 | `{{HPA_MIN_REPLICAS}}` | HPA最小副本数 | `2` | - |
 | `{{HPA_MAX_REPLICAS}}` | HPA最大副本数 | `10` | - |
 | `{{HPA_TARGET_CPU}}` | HPA目标CPU使用率 | `70` | - |
@@ -156,13 +160,29 @@ helm upgrade myapp . -n my-namespace
 
 | 配置项 | 说明 | 可选值 | 默认值 |
 |--------|------|--------|--------|
-| `podAntiAffinity.enabled` | 是否启用Pod反亲和性 | `{{POD_ANTI_AFFINITY_ENABLED}}` | 不传或非`false`则启用 |
+| `podAntiAffinity.enabled` | 是否启用Pod反亲和性 | `{{POD_ANTI_AFFINITY_ENABLED}}` | `true` |
 | `podAntiAffinity.type` | 反亲和性类型 | `preferred` / `required` | `preferred` |
 | `podAntiAffinity.weight` | 权重（仅preferred模式） | `1-100` | `100` |
 
 **Pod反亲和性说明：**
 - **preferred（优选模式）**：尽量将Pod分散到不同节点，但如果无法满足也会调度
 - **required（强制模式）**：强制要求Pod分散到不同节点，无法满足时Pod会Pending
+
+### 优雅终止配置
+
+| 配置项 | 说明 | 默认值 |
+|--------|------|--------|
+| `terminationGracePeriodSeconds` | 优雅终止时间（秒） | `10` |
+
+**terminationGracePeriodSeconds 配置参考：**
+
+| 应用类型 | 推荐配置 | 说明 |
+|---------|---------|------|
+| 简单应用/API | 5-10秒 | 快速响应，无复杂清理逻辑 |
+| Web应用/微服务 | 10-15秒 | 处理请求中，完成事务提交 |
+| 消息队列消费者 | 15-30秒 | 确保消息处理完成 |
+| 有状态应用/数据库 | 30-60秒 | 数据持久化，连接优雅关闭 |
+| Kubernetes默认 | 30秒 | 保守的默认值 |
 
 ## 场景配置示例
 
@@ -176,24 +196,24 @@ sed -i \
   -e "s/{{PublicVersion}}/v1.0.0/g" \
   -e "s/{{IMAGE_URL}}/my-registry.com/myapp:v1.0.0/g" \
   -e "s/{{PORT}}/8080/g" \
+  -e "s/{{PORT_COUNT}}/1/g" \
   -e "s/{{MaxCpu}}/2000m/g" \
   -e "s/{{MaxMen}}/2Gi/g" \
   -e "s/{{MinCpu}}/500m/g" \
   -e "s/{{MinMen}}/512Mi/g" \
-  -e "s/{{HPA_ENABLED}}/true/g" \
   -e "s/{{HPA_MIN_REPLICAS}}/3/g" \
   -e "s/{{HPA_MAX_REPLICAS}}/10/g" \
   -e "s/{{HPA_TARGET_CPU}}/70/g" \
   -e "s/{{HPA_TARGET_MEM}}/80/g" \
+  -e "s/{{NODEPORT_ENABLED}}/false/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
 ```
 
-**values.yaml中的反亲和性配置保持默认：**
+**手动修改values.yaml启用HPA：**
 ```yaml
-podAntiAffinity:
-  enabled: {{POD_ANTI_AFFINITY_ENABLED}}  # 不传则启用
-  type: preferred                            # 优选模式
-  weight: 100
+autoscaling:
+  enabled: true  # 改为true
 ```
 
 ---
@@ -208,17 +228,20 @@ sed -i \
   -e "s/{{PublicVersion}}/v1.0.0/g" \
   -e "s/{{IMAGE_URL}}/my-registry.com/myapp:v1.0.0/g" \
   -e "s/{{PORT}}/8080/g" \
+  -e "s/{{PORT_COUNT}}/1/g" \
   -e "s/{{MaxCpu}}/2000m/g" \
   -e "s/{{MaxMen}}/2Gi/g" \
   -e "s/{{MinCpu}}/500m/g" \
   -e "s/{{MinMen}}/512Mi/g" \
+  -e "s/{{NODEPORT_ENABLED}}/false/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
 ```
 
 **手动修改values.yaml的反亲和性类型：**
 ```yaml
 podAntiAffinity:
-  enabled: {{POD_ANTI_AFFINITY_ENABLED}}
+  enabled: true
   type: required          # 改为强制模式
   weight: 100
 ```
@@ -235,12 +258,14 @@ sed -i \
   -e "s/{{PublicVersion}}/v1.0.0/g" \
   -e "s/{{IMAGE_URL}}/my-registry.com/myapp:v1.0.0/g" \
   -e "s/{{PORT}}/8080/g" \
+  -e "s/{{PORT_COUNT}}/1/g" \
   -e "s/{{MaxCpu}}/2000m/g" \
   -e "s/{{MaxMen}}/2Gi/g" \
   -e "s/{{MinCpu}}/500m/g" \
   -e "s/{{MinMen}}/512Mi/g" \
   -e "s/{{NODEPORT_ENABLED}}/true/g" \
   -e "s/{{NODEPORT_PORT}}/30080/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
 ```
 
@@ -260,10 +285,12 @@ sed -i \
   -e "s/{{PublicVersion}}/v1.0.0/g" \
   -e "s/{{IMAGE_URL}}/my-registry.com/myapp:v1.0.0/g" \
   -e "s/{{PORT}}/8080/g" \
+  -e "s/{{PORT_COUNT}}/1/g" \
   -e "s/{{MaxCpu}}/2000m/g" \
   -e "s/{{MaxMen}}/2Gi/g" \
   -e "s/{{MinCpu}}/500m/g" \
   -e "s/{{MinMen}}/512Mi/g" \
+  -e "s/{{NODEPORT_ENABLED}}/false/g" \
   -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/false/g" \
   values.yaml
 ```
@@ -278,11 +305,11 @@ sed -i \
   -e "s/{{PublicVersion}}/v1.0.0/g" \
   -e "s/{{IMAGE_URL}}/my-registry.com/myapp:v1.0.0/g" \
   -e "s/{{PORT}}/8080/g" \
+  -e "s/{{PORT_COUNT}}/1/g" \
   -e "s/{{MaxCpu}}/2000m/g" \
   -e "s/{{MaxMen}}/2Gi/g" \
   -e "s/{{MinCpu}}/500m/g" \
   -e "s/{{MinMen}}/512Mi/g" \
-  -e "s/{{HPA_ENABLED}}/true/g" \
   -e "s/{{HPA_MIN_REPLICAS}}/2/g" \
   -e "s/{{HPA_MAX_REPLICAS}}/10/g" \
   -e "s/{{HPA_TARGET_CPU}}/70/g" \
@@ -290,6 +317,12 @@ sed -i \
   -e "s/{{NODEPORT_ENABLED}}/false/g" \
   -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/false/g" \
   values.yaml
+```
+
+**手动修改values.yaml启用HPA：**
+```yaml
+autoscaling:
+  enabled: true  # 改为true
 ```
 
 ---
@@ -302,18 +335,25 @@ sed -i \
   -e "s/{{PublicVersion}}/v1.0.0/g" \
   -e "s/{{IMAGE_URL}}/my-registry.com/myapp:v1.0.0/g" \
   -e "s/{{PORT}}/8080/g" \
+  -e "s/{{PORT_COUNT}}/3/g" \
   -e "s/{{MaxCpu}}/2000m/g" \
   -e "s/{{MaxMen}}/2Gi/g" \
   -e "s/{{MinCpu}}/500m/g" \
   -e "s/{{MinMen}}/512Mi/g" \
-  -e "s/{{HPA_ENABLED}}/true/g" \
   -e "s/{{HPA_MIN_REPLICAS}}/3/g" \
   -e "s/{{HPA_MAX_REPLICAS}}/10/g" \
   -e "s/{{HPA_TARGET_CPU}}/70/g" \
   -e "s/{{HPA_TARGET_MEM}}/80/g" \
   -e "s/{{NODEPORT_ENABLED}}/true/g" \
   -e "s/{{NODEPORT_PORT}}/30080/g" \
+  -e "s/{{POD_ANTI_AFFINITY_ENABLED}}/true/g" \
   values.yaml
+```
+
+**手动修改values.yaml启用HPA：**
+```yaml
+autoscaling:
+  enabled: true  # 改为true
 ```
 
 ## 配置决策指南
