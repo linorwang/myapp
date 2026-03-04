@@ -1,5 +1,4 @@
-{{- $hpaEnabled := and (ne .Values.autoscaling.enabled "{{HPA_ENABLED}}") .Values.autoscaling.enabled }}
-{{- if $hpaEnabled }}
+{{- if .Values.autoscaling.enabled }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
