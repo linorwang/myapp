@@ -80,7 +80,7 @@ readinessProbe:
   periodSeconds: 5
 
 autoscaling:
-  enabled: false
+  enabled: {{HPA_ENABLED}}
   minReplicas: {{HPA_MIN_REPLICAS}}
   maxReplicas: {{HPA_MAX_REPLICAS}}
   targetCPUUtilizationPercentage: {{HPA_TARGET_CPU}}
