@@ -93,6 +93,18 @@ helm install myapp . -n my-namespace --create-namespace
 
 # 升级已安装的Chart
 helm upgrade myapp . -n my-namespace
+
+# 使用 upgrade --install 方式（推荐）- 如果不存在则安装，存在则升级
+helm upgrade --install myapp . -n my-namespace --create-namespace
+
+# 使用远程仓库部署
+helm upgrade --install ${JobName} --namespace ${NameSpace} lxlrepo/myapp -f values.yaml
+
+# 使用远程仓库部署并设置历史记录限制
+helm upgrade --install ${JobName} --namespace ${NameSpace} lxlrepo/myapp -f values.yaml --history-max 5
+
+# 完整示例 - 使用远程仓库、指定命名空间、配置文件、历史记录限制
+helm upgrade --install myapp --namespace production lxlrepo/myapp -f values.yaml --history-max 5 --create-namespace
 ```
 
 ## 配置说明
