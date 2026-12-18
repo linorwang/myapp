@@ -1,0 +1,53 @@
+# nginx 镜像测试用 values 覆盖文件
+# 用法: helm upgrade --install nginx-test . -n test --create-namespace -f values-nginx.yaml
+# 仅覆盖与 nginx 测试相关的项，其余沿用 values.yaml 默认值。
+# 注意：受 values 深度合并 + values.schema.json 的 oneOf 约束，
+#       不能直接把 tcpSocket 探针换成 httpGet（旧 handler 不会被删除，会导致两种 handler 并存而校验失败），
+#       因此这里保持 tcpSocket 类型，仅把端口改为 80，模板会自动改写为命名端口 http。
+
+replicaCount: 1
+
+image:
+  # 公共镜像（Docker Hub），无需私有仓库凭证
+  repository: "hub.cload.cn/nginx"
+  tag: "1.27"
+  pullPolicy: IfNotPresent
+
+# nginx 是公共镜像，清空默认的私有拉取密钥，避免因 secret 不存在导致 Pod 起不来
+imagePullSecrets: []
+
+service:
+  # type 已废弃：主 Service 固定 ClusterIP；开 NodePort 时新增 nginx-test-ext，不改动主 Service
+  type: ClusterIP
+  # nginx 默认监听 80；探针端口需与之一致，模板会自动联动到命名端口 http
+  port: 80
+  portCount: 1
+  nodeport:
+    enabled: false
+    nodePort: ""
+
+# 测试环境给小一点的资源配额即可
+resources:
+  limits:
+    cpu: "500m"
+    memory: "256Mi"
+  requests:
+    cpu: "50m"
+    memory: "64Mi"
+
+# 端口随 service.port 一起改成 80（handler 类型保持 tcpSocket 不变）
+startupProbe:
+  tcpSocket:
+    port: 80
+  failureThreshold: 10
+  periodSeconds: 5
+livenessProbe:
+  tcpSocket:
+    port: 80
+  initialDelaySeconds: 3
+  periodSeconds: 10
+readinessProbe:
+  tcpSocket:
+    port: 80
+  initialDelaySeconds: 3
+  periodSeconds: 5

@@ -47,6 +47,8 @@ strategy:
   type: RollingUpdate
 
 service:
+  # 已废弃：主 Service 现固定为 ClusterIP，本字段不再生效，保留仅为兼容旧 values/命令。
+  # 对外暴露请使用下方 nodeport.enabled，会新增 <fullname>-ext 的 NodePort Service，不影响主 Service。
   type: ClusterIP
   port: 8080
   # 端口数量配置 - 默认1个端口，如需多个端口请修改此值

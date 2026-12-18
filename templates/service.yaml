@@ -6,7 +6,10 @@ metadata:
   labels:
     {{- include "myapp.labels" . | nindent 4 }}
 spec:
-  type: {{ .Values.service.type }}
+  # 主 Service 固定 ClusterIP，仅供集群内部访问及 HTTPRoute 后端引用。
+  # 对外暴露 NodePort 时不改动本 Service，而是由 serviceext.yaml 新增 <fullname>-ext。
+  # 因此 service.type 字段已废弃、不再生效，保留仅为兼容旧 values/命令。
+  type: ClusterIP
   ports:
     {{- $portCount := int .Values.service.portCount }}
     {{- $basePort := int .Values.service.port }}

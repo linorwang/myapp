@@ -19,7 +19,8 @@ imagePullSecrets:
 
 # 服务配置
 service:
-  type: ClusterIP  # ClusterIP 服务总是存在
+  # type 已废弃：主 Service 固定 ClusterIP；对外暴露由下方 nodeport.enabled 新增 -ext Service
+  type: ClusterIP  # 兼容保留，不再生效
   port: 8080  # 修改服务端口
   # 端口数量配置 - 默认1个端口，如需多个端口请修改此值
   # 端口号会自动计算: 主端口, 主端口+1, 主端口+2...

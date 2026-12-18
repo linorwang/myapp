@@ -159,7 +159,8 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["ClusterIP", "NodePort", "LoadBalancer", "ExternalName"]
+          "enum": ["ClusterIP", "NodePort", "LoadBalancer", "ExternalName"],
+          "description": "已废弃，不再生效：主 Service 固定 ClusterIP。保留 enum 仅为兼容旧 values/命令；对外暴露请用 nodeport.enabled，会新增独立的 -ext NodePort Service"
         },
         "port": {
           "type": "integer",

@@ -43,6 +43,7 @@ strategy:
   type: RollingUpdate
 
 service:
+  # type 已废弃：主 Service 固定 ClusterIP；对外暴露由 nodeport.enabled 新增 -ext Service
   type: ClusterIP
   port: ${PORT}
   portCount: ${PORT_COUNT}
