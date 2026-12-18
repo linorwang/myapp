@@ -39,7 +39,7 @@ helm upgrade --install myapp . -n test --create-namespace
 | 方式 | 适用场景 | 示例 |
 |---|---|---|
 | 覆盖文件 `-f`（推荐） | 多环境、长期维护 | `helm upgrade ... -f my-values.yaml` |
-| `--set` | 临时改一两个值 | `--set image.imageUrl=reg/app:v2 --set replicaCount=3` |
+| `--set` | 临时改一两个值 | `--set image.tag=v2 --set replicaCount=3` |
 | envsubst 模板 | CI 流水线用环境变量注入 | 见文末[附录](#附录ci-中用环境变量生成配置envsubst) |
 
 > **不要直接改 `values.yaml`**，它是内置默认值。在自己的覆盖文件里只写要改的字段即可。
@@ -53,7 +53,8 @@ helm upgrade --install myapp . -n test --create-namespace
 
 | 参数 | 作用 | 默认值 | 约束 |
 |---|---|---|---|
-| `image.imageUrl` | 镜像地址 | `myapp:v1` | 必填非空 |
+| `image.repository` | 镜像仓库地址（不含 tag） | `myapp` | 必填非空 |
+| `image.tag` | 镜像 tag | `v1` | 留空时回退到 `Chart.appVersion` |
 | `imagePullSecrets[0].name` | 镜像仓库拉取密钥 | `vma-harbor` | 换私有仓库时必改 |
 | `image.pullPolicy` | 拉取策略 | `IfNotPresent` | `Always` / `IfNotPresent` / `Never` |
 | `replicaCount` | Pod 副本数 | `1` | ≥ 0；开 HPA 后失效 |
@@ -74,10 +75,8 @@ helm upgrade --install myapp . -n test --create-namespace
 | `pdb.minAvailable` | 驱逐时最少可用副本 | `null`（自动回退，见下） |
 | `service.nodeport.enabled` | 额外创建 NodePort Service | `false` |
 | `service.nodeport.nodePort` | NodePort 端口（**字符串**） | `""`（留空自动分配；手填需在 30000–32767） |
-| `httpRoute.enabled` | 创建 HTTPRoute | `false` |
+| `httpRoute.enabled` | 创建 HTTPRoute，hostnames / rules 等写法见 [HTTPRoute 路由](#httproute-路由) | `false` |
 | `httpRoute.gatewayName` / `gatewayNamespace` | 挂载的 Gateway | `ingress-gateway` / `istio-ingress` |
-| `httpRoute.hostnames` | 域名列表 | `[]` |
-| `httpRoute.rules` | 路由规则（path / pathType / port / filters） | 1 条 `/` Prefix → 8080 |
 | `podAntiAffinity.enabled` | Pod 分散到不同节点 | `true` |
 | `podAntiAffinity.type` | `preferred`（优选）/ `required`（强制） | `preferred` |
 | `podAntiAffinity.weight` | 优选权重（仅 preferred 生效） | `100`（1–100） |
@@ -99,18 +98,22 @@ helm upgrade --install myapp . -n test --create-namespace
 
 ## 必知的机制与注意点
 
-1. **开 HPA 后 `replicaCount` 失效（K8s 机制，无法避免）。** 此时 Deployment 不渲染 `replicas`，副本数交给 HPA，下限是 `autoscaling.minReplicas`。PDB 已与 HPA 解耦：默认仍随 HPA 生成且 `minAvailable=minReplicas`，也可用 `pdb.enabled` / `pdb.minAvailable` 独立控制。
-2. **NodePort 是“额外”的 Service。** 开启后新建 `<release>-ext`，原 ClusterIP Service 不变；多端口时 NodePort 按 `30080、30081…` 自动递增；`nodePort` 留空则交给 K8s 自动分配。
-3. **探针端口已与 `service.port` 自动联动。** 探针端口等于主端口时，渲染会自动改写为命名端口 `http`，改 `service.port` 无需再手动改探针；探测其他端口时写数字即可（不会被改写）。
-4. **`affinity` 和 `podAntiAffinity` 互斥。** 填了自定义 `affinity`，自动反亲和性就整块跳过，二者不会合并。
-5. **两个易忽略的细节：** `service.nodeport.nodePort` 是字符串，`enabled=false` 时留空即可，仅开启时手填值才需在 30000–32767 内。发布历史上限不支持在 values 里配置，用命令行 `--history-max` 控制（Chart 模板触达不到 Helm 的 release 存储层）。
+1. **开 HPA 后 `replicaCount` 失效（K8s 机制，无法避免）。** Deployment 不再渲染 `replicas`，副本数交给 HPA，下限是 `autoscaling.minReplicas`。
+2. **PDB 已与 HPA 解耦。** 默认随 HPA 生成；`pdb.minAvailable` 留空时渲染 `maxUnavailable: 1`（单副本也不会卡死节点驱逐），显式填写后才用 `minAvailable`；`pdb.enabled=false` 可完全关闭。
+3. **NodePort 是“额外”的 Service。** 开启后新建 `<release>-ext`，原 ClusterIP Service 不变；多端口时按 `30080、30081…` 自动递增，`nodePort` 留空则由 K8s 自动分配。越界（末端口超过 65535 / 32767）在 `helm template/lint` 阶段直接报错。
+4. **探针端口已与 `service.port` 自动联动。** 探针端口等于主端口时自动改写为命名端口 `http`，改端口无需再手动同步探针；探测其他端口时写数字即可。
+5. **`affinity` 和 `podAntiAffinity` 互斥。** 填了自定义 `affinity`，自动反亲和性整块跳过，二者不会合并。
+6. **两个易忽略的细节：**
+   - `service.nodeport.nodePort` 是字符串，`enabled=false` 时留空即可，仅开启时手填值才需在 30000–32767 内。
+   - 发布历史上限不支持在 values 里配置，用命令行 `--history-max` 控制（Chart 模板触达不到 Helm 的 release 存储层）。
 
 ## 拿来就用的配置片段
 
 ```yaml
 # ① 换镜像 + 3 副本
 image:
-  imageUrl: myregistry.com/myapp:v2.0.0
+  repository: myregistry.com/myapp
+  tag: "v2.0.0"  # 留空则回退到 Chart.yaml 的 appVersion
   pullPolicy: Always
 replicaCount: 3
 
@@ -127,16 +130,12 @@ service:
     enabled: true
     nodePort: "30080"
 
-# ③-b 不开 HPA 也想要 PDB
+# ④ 不开 HPA 也想要 PDB
 pdb:
   enabled: true
   minAvailable: 1
 
-# ④ 接入 Gateway 路由
-httpRoute:
-  enabled: true
-  hostnames:
-    - myapp.example.com
+# ⑤ 接入 Gateway 路由：见下方「HTTPRoute 路由」章节的完整示例
 ```
 
 ## 打包推送到 OCI 并远程部署
@@ -154,21 +153,21 @@ helm registry login registry.example.com -u <用户名> -p <密码>
 
 ### 2. 本地打包
 
-版本号取自 [Chart.yaml](Chart.yaml) 的 `version`（当前为 `1.2.0`），产物名为 `myapp-1.2.0.tgz`：
+版本号取自 [Chart.yaml](Chart.yaml) 的 `version`（当前为 `1.2.1`），产物名为 `myapp-1.2.1.tgz`：
 
 ```bash
 helm lint .
 helm package . -d .dist
-# 产物：.dist/myapp-1.2.0.tgz
+# 产物：.dist/myapp-1.2.1.tgz
 ```
 
 ### 3. 推送到 OCI 仓库
 
 ```bash
-helm push .dist/myapp-1.2.0.tgz oci://registry.example.com/charts
+helm push .dist/myapp-1.2.1.tgz oci://registry.example.com/charts
 ```
 
-推送后 Chart 的完整引用地址为 `oci://registry.example.com/charts/myapp:1.2.0`
+推送后 Chart 的完整引用地址为 `oci://registry.example.com/charts/myapp:1.2.1`
 （仓库前缀里**不写** chart 名，名称取自 Chart.yaml，tag 即版本号）。
 
 ### 4. 从远程 OCI 直接部署
@@ -177,7 +176,7 @@ helm push .dist/myapp-1.2.0.tgz oci://registry.example.com/charts
 
 ```bash
 helm upgrade --install myapp oci://registry.example.com/charts/myapp \
-  --version 1.2.0 \
+  --version 1.2.1 \
   -f my-values.yaml \
   -n test --create-namespace
 ```
@@ -186,10 +185,10 @@ helm upgrade --install myapp oci://registry.example.com/charts/myapp \
 
 ```bash
 # 查看远程 Chart 的 values 和元信息，无需下载
-helm show all oci://registry.example.com/charts/myapp --version 1.2.0
+helm show all oci://registry.example.com/charts/myapp --version 1.2.1
 
 # 离线拉取 tgz 到本地
-helm pull oci://registry.example.com/charts/myapp --version 1.2.0
+helm pull oci://registry.example.com/charts/myapp --version 1.2.1
 ```
 
 ### 注意事项
@@ -218,7 +217,7 @@ httpRoute:
     - myapp.example.com
   rules:
     - path: /
-      pathType: Prefix   # Prefix / Exact / PathPrefix
+      pathType: PathPrefix   # PathPrefix / Exact / RegularExpression（Gateway API 没有 Ingress 的 Prefix）
       port: 8080
 ```
 
@@ -233,10 +232,10 @@ httpRoute:
     - myapp.example.com
   rules:
     - path: /
-      pathType: Prefix
+      pathType: PathPrefix
       port: 8080
     - path: /api
-      pathType: Prefix
+      pathType: PathPrefix
       port: 8081
       filters:                              # 可选：请求头修改等过滤器
         - type: RequestHeaderModifier
@@ -290,7 +289,7 @@ A：不需要。values.yaml 已是合法默认值，可直接部署；仅 CI 需
 
 ```bash
 # 必填变量
-export Replicas=1 PublicVersion=v1 IMAGE_URL=myapp:v1 PORT=8080
+export Replicas=1 PublicVersion=v1 IMAGE_REPOSITORY=myapp IMAGE_TAG=v1 PORT=8080
 export MaxCpu=2000m MaxMen=2Gi MinCpu=100m MinMen=256Mi
 
 # 可选变量（括号内为默认值）
@@ -300,7 +299,8 @@ export NODEPORT_ENABLED=false NODEPORT_PORT= PORT_COUNT=1
 export PDB_ENABLED= PDB_MIN_AVAILABLE=
 export POD_ANTI_AFFINITY_ENABLED=true
 export HTTPROUTE_ENABLED=false HTTPROUTE_GATEWAY_NAME="ingress-gateway" \
-       HTTPROUTE_GATEWAY_NAMESPACE="istio-ingress" HTTPROUTE_PATH="/" HTTPROUTE_PATH_TYPE="Prefix"
+       HTTPROUTE_GATEWAY_NAMESPACE="istio-ingress" HTTPROUTE_PATH="/" HTTPROUTE_PATH_TYPE="PathPrefix"
+# HTTPROUTE_PATH_TYPE 合法值: PathPrefix / Exact / RegularExpression（注意没有 Prefix）
 
 # 生成覆盖文件并部署
 envsubst < values.template.yaml > values-generated.yaml
@@ -309,6 +309,12 @@ helm upgrade --install myapp . -f values-generated.yaml -n test --create-namespa
 
 ## 更新日志
 
+### v1.2.1
+- 修复 Deployment `selector.matchLabels` 含易变标签（version、kuboard layer）导致升级改版本或端口时报 immutable 错误的问题，selector 改为只含不可变的 `name` + `instance`
+- 修复 HTTPRoute `pathType` 枚举错误：移除 Ingress 风格的 `Prefix`，改为 Gateway API 合法值 `PathPrefix` / `Exact` / `RegularExpression`，schema 同步校验，旧值会被直接拒绝
+- 新增多端口边界校验：`port + portCount - 1` 超过 65535、手填 NodePort 末端口超过 32767 时在 `helm template/lint` 阶段直接报错，不再等到 apply 被集群拒绝
+- 修复 PDB 默认值可能卡死节点驱逐：`pdb.minAvailable` 留空时由原来的 `minAvailable=副本数` 改为渲染 `maxUnavailable: 1`，单副本场景也能正常 drain；显式填写时仍使用 `minAvailable`
+
 ### v1.2.0
 - 探针端口与 `service.port` 自动联动：探针端口等于主端口时渲染为命名端口 `http`，改端口无需再手动同步三个探针
 - PDB 与 HPA 解耦：新增独立 `pdb.enabled` / `pdb.minAvailable`（支持整数与百分比），不配置时完全沿用旧行为
@@ -316,12 +322,7 @@ helm upgrade --install myapp . -f values-generated.yaml -n test --create-namespa
 - envsubst 新增 `PDB_ENABLED` / `PDB_MIN_AVAILABLE` 变量，`NODEPORT_PORT` 改为可选
 
 ### v1.1.0
-- 对齐 Helm 4（兼容 Helm 3）：values.yaml 改为合法原生默认值，开箱即可 `helm lint/install`，不再依赖 sed 占位符替换
-- 新增 values.schema.json，对关键参数做类型 / 范围 / 枚举校验
-- 修复多端口命名不一致（`port-N` → `http-N`），Deployment / Service / serviceext 三处统一
-- envsubst 流程改为生成 `-f` 覆盖文件，不再改写内置 values.yaml
+- 对齐 Helm 4（兼容 Helm 3）：内置合法默认值，开箱即用，移除 sed 预处理；新增 values.schema.json 校验；envsubst 改为生成 `-f` 覆盖文件；统一多端口命名为 `http-N`
 
 ### v1.0.1
-- 修复 Helm 模板布尔值比较错误
-- 更新多端口命名规则：`port-1` → `http-1`
-- 修复 sed 命令分隔符问题
+- 修复模板布尔值比较、多端口命名及 sed 分隔符等早期问题

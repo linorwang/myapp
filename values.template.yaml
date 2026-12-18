@@ -6,7 +6,9 @@ replicaCount: ${Replicas}
 publicVersionOverride: ${PublicVersion}
 
 image:
-  imageUrl: ${IMAGE_URL}
+  repository: ${IMAGE_REPOSITORY}
+  # 留空时回退到 Chart.yaml 的 appVersion；envsubst 未设置 IMAGE_TAG 时展开为空串
+  tag: "${IMAGE_TAG}"
   pullPolicy: IfNotPresent
   
 imagePullSecrets: 
@@ -86,7 +88,7 @@ autoscaling:
 pdb:
   # true=总是生成；false=不生成；留空(null)=随 HPA 生成
   enabled: ${PDB_ENABLED}
-  # 整数（如 2）或百分比字符串（如 "50%"）；留空(null)=自动回退
+  # 整数（如 2）或百分比字符串（如 "50%"）；留空(null)=渲染 maxUnavailable: 1，保证节点可驱逐
   minAvailable: ${PDB_MIN_AVAILABLE}
 
 volumes: 
@@ -115,6 +117,7 @@ httpRoute:
   hostnames: []
   rules:
     - path: ${HTTPROUTE_PATH}
+      # 合法值: PathPrefix / Exact / RegularExpression（注意没有 Prefix）
       pathType: ${HTTPROUTE_PATH_TYPE}
       port: ${PORT}
       filters: []

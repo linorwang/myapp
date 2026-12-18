@@ -87,3 +87,31 @@ Input: dict with "root" (the template context) and "probe" (the probe values).
 {{- end -}}
 {{- toYaml $probe -}}
 {{- end }}
+
+{{/*
+Validate multi-port boundaries before rendering, so illegal values fail at
+helm template/lint time instead of being rejected by the API server.
+Checks:
+1. service.port + portCount - 1 must not exceed 65535
+2. When an explicit NodePort start is given, nodePort + portCount - 1 must not exceed 32767
+Renders nothing on success; calls fail with a readable message on violation.
+*/}}
+{{- define "myapp.validatePorts" -}}
+{{- $basePort := int .Values.service.port -}}
+{{- $portCount := int .Values.service.portCount -}}
+{{- $lastPort := add $basePort (sub $portCount 1) -}}
+{{- if gt $lastPort 65535 -}}
+{{- fail (printf "service.port(%d) + portCount(%d) - 1 = %d 超出最大端口 65535，请减小 port 或 portCount" $basePort $portCount $lastPort) -}}
+{{- end -}}
+{{- with .Values.service.nodeport -}}
+{{- if and .enabled .nodePort -}}
+{{- $baseNodePort := int .nodePort -}}
+{{- if and (ge $baseNodePort 30000) (le $baseNodePort 32767) -}}
+{{- $lastNodePort := add $baseNodePort (sub $portCount 1) -}}
+{{- if gt $lastNodePort 32767 -}}
+{{- fail (printf "service.nodeport.nodePort(%d) + portCount(%d) - 1 = %d 超出 NodePort 上限 32767，请减小 nodePort 或 portCount" $baseNodePort $portCount $lastNodePort) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}

@@ -9,7 +9,8 @@ publicVersionOverride: v2
 
 # 镜像配置
 image:
-  imageUrl: myregistry.com/myapp:v2.0.0  # 替换为你的镜像地址
+  repository: myregistry.com/myapp  # 替换为你的镜像仓库地址（不含 tag）
+  tag: "v2.0.0"  # 替换为镜像 tag；留空则回退到 Chart.yaml 的 appVersion
   pullPolicy: Always  # 生产环境建议使用Always
 
 # 镜像拉取密钥
@@ -49,10 +50,10 @@ autoscaling:
   targetMemoryUtilizationPercentage: 80
 
 # PDB 中断预算（可独立于 HPA 配置）
-# 不写 pdb 块时沿用旧行为：随 HPA 一起生成，minAvailable=minReplicas
+# 不写 pdb 块时沿用旧行为：随 HPA 一起生成；minAvailable 留空时默认 maxUnavailable: 1
 pdb:
   enabled: true        # 显式开启，即使不开 HPA 也会生成
-  minAvailable: 1      # 也可写百分比，如 "50%"；留空 null 则自动回退
+  minAvailable: 1      # 也可写百分比，如 "50%"；留空 null 则改用 maxUnavailable: 1
 
 # 节点选择器 - 用于调度到特定节点
 nodeSelector:
@@ -94,15 +95,15 @@ httpRoute:
     - www.myapp.example.com
   # 路由规则
   rules:
-    # 路径匹配规则 - 主路由
+    # 路径匹配规则 - 主路由（Gateway API 合法值: PathPrefix / Exact / RegularExpression）
     - path: /
-      pathType: Prefix
+      pathType: PathPrefix
       port: 8080
       # 过滤器配置 (可选)
       filters: []
     # API路由
     - path: /api
-      pathType: Prefix
+      pathType: PathPrefix
       port: 8081
   # 额外的注解
   annotations:

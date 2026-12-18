@@ -1,4 +1,5 @@
 {{- if .Values.service.nodeport.enabled }}
+{{- include "myapp.validatePorts" . -}}
 apiVersion: v1
 kind: Service
 metadata:

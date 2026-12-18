@@ -105,17 +105,21 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "imageUrl": {
+        "repository": {
           "type": "string",
           "minLength": 1,
-          "description": "容器镜像地址，必填"
+          "description": "镜像仓库地址（不含 tag），必填"
+        },
+        "tag": {
+          "type": "string",
+          "description": "镜像 tag，留空时回退到 Chart.yaml 的 appVersion"
         },
         "pullPolicy": {
           "type": "string",
           "enum": ["Always", "IfNotPresent", "Never"]
         }
       },
-      "required": ["imageUrl", "pullPolicy"]
+      "required": ["repository", "pullPolicy"]
     },
     "imagePullSecrets": {
       "type": "array",
@@ -238,7 +242,7 @@
           "type": ["integer", "string", "null"],
           "minimum": 1,
           "pattern": "^[0-9]+%$",
-          "description": "驱逐时最少可用副本，整数或百分比字符串如 50%；null=开 HPA 取 minReplicas，否则取 replicaCount"
+          "description": "驱逐时最少可用副本，整数或百分比字符串如 50%；null 时渲染 maxUnavailable: 1，避免单副本场景卡死节点驱逐"
         }
       }
     },
@@ -298,7 +302,8 @@
               "path": { "type": "string", "minLength": 1 },
               "pathType": {
                 "type": "string",
-                "enum": ["Prefix", "Exact", "PathPrefix"]
+                "enum": ["PathPrefix", "Exact", "RegularExpression"],
+                "description": "Gateway API HTTPPathMatch 类型，注意没有 Ingress 的 Prefix，前缀匹配应为 PathPrefix"
               },
               "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
               "filters": { "type": "array" }

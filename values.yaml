@@ -8,7 +8,10 @@ replicaCount: 1
 publicVersionOverride: ""
 
 image:
-  imageUrl: "myapp:v1"
+  # 镜像仓库地址（不含 tag）
+  repository: "myapp"
+  # 镜像 tag；留空时回退到 Chart.yaml 的 appVersion
+  tag: "v1"
   pullPolicy: IfNotPresent
 
 imagePullSecrets:
@@ -95,7 +98,8 @@ autoscaling:
 # PDB 中断预算（已与 HPA 解耦，可独立开关）
 # enabled 留空（null）时沿用旧行为：仅在 autoscaling.enabled=true 时生成 PDB
 # 显式 true：总是生成（即使不开 HPA）；false：总是不生成
-# minAvailable 留空时：开 HPA 取 autoscaling.minReplicas，否则取 replicaCount；也支持百分比字符串如 "50%"
+# minAvailable 留空（null）时默认渲染 maxUnavailable: 1（保证节点可驱逐，单副本也不会卡死 drain）；
+# 显式填写时使用 minAvailable，支持整数或百分比字符串如 "50%"
 pdb:
   enabled: null
   minAvailable: null
@@ -139,7 +143,7 @@ httpRoute:
   rules:
     # 路径匹配规则
     - path: "/"
-      pathType: Prefix # Prefix, Exact, PathPrefix
+      pathType: PathPrefix # Gateway API 合法值: PathPrefix, Exact, RegularExpression
       # 目标服务端口
       port: 8080
       # 过滤器配置 (可选)
