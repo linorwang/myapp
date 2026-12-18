@@ -1,4 +1,28 @@
-{{- if .Values.autoscaling.enabled }}
+{{- /*
+PDB 开关规则：
+- pdb.enabled 未设置（null）：沿用旧行为，autoscaling.enabled=true 时才生成
+- pdb.enabled=true：总是生成（即使不开 HPA）
+- pdb.enabled=false：不生成（即使开了 HPA）
+*/ -}}
+{{- $createPDB := .Values.pdb.enabled -}}
+{{- if kindIs "invalid" $createPDB -}}
+{{- $createPDB = .Values.autoscaling.enabled -}}
+{{- end -}}
+{{- /*
+minAvailable 回退顺序：
+1. pdb.minAvailable 显式值
+2. 开 HPA 时取 autoscaling.minReplicas
+3. 否则取 replicaCount
+*/ -}}
+{{- $minAvailable := .Values.pdb.minAvailable -}}
+{{- if kindIs "invalid" $minAvailable -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- $minAvailable = .Values.autoscaling.minReplicas -}}
+{{- else -}}
+{{- $minAvailable = .Values.replicaCount -}}
+{{- end -}}
+{{- end -}}
+{{- if $createPDB }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -6,7 +30,7 @@ metadata:
   labels:
     {{- include "myapp.labels" . | nindent 4 }}
 spec:
-  minAvailable: {{ .Values.autoscaling.minReplicas }}
+  minAvailable: {{ $minAvailable }}
   selector:
     matchLabels:
       {{- include "myapp.selectorLabels" . | nindent 6 }}

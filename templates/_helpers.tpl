@@ -66,3 +66,24 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Render a probe. When a tcpSocket/httpGet/grpc handler targets the service's
+primary port (by number), rewrite it to the named port "http" so the probe
+follows service.port automatically. Named ports and other numeric ports are
+left untouched, and exec probes have no port at all.
+Input: dict with "root" (the template context) and "probe" (the probe values).
+*/}}
+{{- define "myapp.probe" -}}
+{{- $root := .root -}}
+{{- $probe := deepCopy .probe -}}
+{{- $primary := int $root.Values.service.port -}}
+{{- range $handler := list "tcpSocket" "httpGet" "grpc" -}}
+{{- with index $probe $handler -}}
+{{- if eq (int .port) $primary -}}
+{{- $_ := set . "port" "http" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toYaml $probe -}}
+{{- end }}

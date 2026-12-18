@@ -13,9 +13,9 @@ spec:
     {{- $baseNodePort := int .Values.service.nodeport.nodePort }}
     {{- range $i, $e := until $portCount }}
     - port: {{ add $basePort $i }}
-      targetPort: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+      targetPort: {{ if eq $i 0 }}http{{ else }}http-{{ $i }}{{ end }}
       protocol: TCP
-      name: {{ if eq $i 0 }}http{{ else }}port-{{ $i }}{{ end }}
+      name: {{ if eq $i 0 }}http{{ else }}http-{{ $i }}{{ end }}
       {{- if and $baseNodePort (ne $baseNodePort 0) }}
       nodePort: {{ add $baseNodePort $i }}
       {{- end }}

@@ -1,20 +1,21 @@
-replicaCount: {{Replicas}}
+# 默认 values（合法 YAML，可直接 helm lint/install）。
+# 如需在 CI 中按环境覆盖，可使用 values.template.yaml 配合 envsubst 生成覆盖文件，
+# 再通过 `helm install ... -f values-generated.yaml` 传入，而不要直接修改本文件。
 
-publicVersionOverride: {{PublicVersion}}
+replicaCount: 1
+
+# 留空时回退到 Chart.yaml 的 appVersion
+publicVersionOverride: ""
 
 image:
-  imageUrl: {{IMAGE_URL}}
+  imageUrl: "myapp:v1"
   pullPolicy: IfNotPresent
-  
-imagePullSecrets: 
+
+imagePullSecrets:
   - name: vma-harbor
-  
+
 nameOverride: ""
 fullnameOverride: ""
-
-# Helm 发布历史记录配置
-history:
-  max: 5
 
 serviceAccount:
   create: true
@@ -25,68 +26,81 @@ serviceAccount:
 podAnnotations: {}
 podLabels: {}
 
-podSecurityContext: 
+podSecurityContext:
   sysctls:
     - name: net.ipv4.ip_local_port_range
       value: "1024 65535"
 
-securityContext: 
+securityContext:
   allowPrivilegeEscalation: false
 
 # 优雅终止时间（秒）
 terminationGracePeriodSeconds: 10
-  
+
 strategy:
   rollingUpdate:
     maxSurge: 25%
-    maxUnavailable: 25%
+    maxUnavailable: 0
   type: RollingUpdate
 
 service:
   type: ClusterIP
-  port: {{PORT}}
+  port: 8080
   # 端口数量配置 - 默认1个端口，如需多个端口请修改此值
   # 端口号会自动计算: 主端口, 主端口+1, 主端口+2...
-  portCount: {{PORT_COUNT}}
+  portCount: 1
   nodeport:
-    enabled: {{NODEPORT_ENABLED}}
-    # 当 enabled 为 true 时，需要设置 nodePort 值 (范围: 30000-32767)
-    nodePort: "{{NODEPORT_PORT}}"
+    enabled: false
+    # enabled=true 时指定 NodePort (字符串, 范围: 30000-32767)；留空则由 K8s 自动分配
+    # enabled=false 时本字段不生效，留空即可
+    nodePort: ""
 
 resources:
   limits:
-    cpu: "{{MaxCpu}}"
-    memory: "{{MaxMen}}"
+    cpu: "2000m"
+    memory: "2Gi"
   requests:
-    cpu: "{{MinCpu}}"
-    memory: "{{MinMen}}"
-   
+    cpu: "100m"
+    memory: "256Mi"
+
+# 探针端口与 service.port 自动联动：
+# 这里写的端口若等于 service.port，渲染时会自动改写为命名端口 http（容器/Service 主端口的名称），
+# 因此改 service.port 后无需再手动改探针。
+# 如需探测其他端口，直接写对应的数字即可（不会被改写）；也可显式写命名端口，如 http-1。
 startupProbe:
   tcpSocket:
-    port: {{PORT}}
+    port: 8080
   failureThreshold: 30
   periodSeconds: 10
 livenessProbe:
   tcpSocket:
-    port: {{PORT}}
+    port: 8080
   initialDelaySeconds: 3
   failureThreshold: 3
   timeoutSeconds: 30
   periodSeconds: 30
 readinessProbe:
   tcpSocket:
-    port: {{PORT}}
+    port: 8080
   initialDelaySeconds: 3
   periodSeconds: 5
 
 autoscaling:
-  enabled: {{HPA_ENABLED}}
-  minReplicas: {{HPA_MIN_REPLICAS}}
-  maxReplicas: {{HPA_MAX_REPLICAS}}
-  targetCPUUtilizationPercentage: {{HPA_TARGET_CPU}}
-  targetMemoryUtilizationPercentage: {{HPA_TARGET_MEM}}
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
 
-volumes: 
+# PDB 中断预算（已与 HPA 解耦，可独立开关）
+# enabled 留空（null）时沿用旧行为：仅在 autoscaling.enabled=true 时生成 PDB
+# 显式 true：总是生成（即使不开 HPA）；false：总是不生成
+# minAvailable 留空时：开 HPA 取 autoscaling.minReplicas，否则取 replicaCount；也支持百分比字符串如 "50%"
+pdb:
+  enabled: null
+  minAvailable: null
+
+volumes:
   - name: localtime
     hostPath:
       path: /etc/localtime
@@ -102,7 +116,7 @@ nodeSelector: {}
 tolerations: []
 
 podAntiAffinity:
-  enabled: {{POD_ANTI_AFFINITY_ENABLED}}
+  enabled: true
   # 反亲和性类型: preferred（优选，默认）或 required（强制）
   type: preferred
   # 权重（仅preferred模式有效）
@@ -112,11 +126,11 @@ affinity: {}
 
 # HTTPRoute配置 (Gateway API)
 httpRoute:
-  enabled: {{HTTPROUTE_ENABLED}}
+  enabled: false
   # Gateway名称
-  gatewayName: {{HTTPROUTE_GATEWAY_NAME}}
+  gatewayName: "ingress-gateway"
   # Gateway命名空间 (可选，默认与应用同命名空间)
-  gatewayNamespace: {{HTTPROUTE_GATEWAY_NAMESPACE}}
+  gatewayNamespace: "istio-ingress"
   # 主机名列表
   hostnames: []
   # - example.com
@@ -124,10 +138,10 @@ httpRoute:
   # 路由规则
   rules:
     # 路径匹配规则
-    - path: {{HTTPROUTE_PATH}}
-      pathType: {{HTTPROUTE_PATH_TYPE}} # Prefix, Exact, PathPrefix
+    - path: "/"
+      pathType: Prefix # Prefix, Exact, PathPrefix
       # 目标服务端口
-      port: {{PORT}}
+      port: 8080
       # 过滤器配置 (可选)
       filters: []
       # - type: RequestHeaderModifier

@@ -21,3 +21,6 @@
 .idea/
 *.tmproj
 .vscode/
+# Chart 打包产物
+.dist/
+*.tgz

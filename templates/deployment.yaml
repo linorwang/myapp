@@ -50,11 +50,11 @@ spec:
               protocol: TCP
             {{- end }}
           startupProbe:
-            {{- toYaml .Values.startupProbe | nindent 12 }}
+            {{- include "myapp.probe" (dict "root" . "probe" .Values.startupProbe) | nindent 12 }}
           livenessProbe:
-            {{- toYaml .Values.livenessProbe | nindent 12 }}
+            {{- include "myapp.probe" (dict "root" . "probe" .Values.livenessProbe) | nindent 12 }}
           readinessProbe:
-            {{- toYaml .Values.readinessProbe | nindent 12 }}
+            {{- include "myapp.probe" (dict "root" . "probe" .Values.readinessProbe) | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           {{- with .Values.volumeMounts }}

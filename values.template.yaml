@@ -15,9 +15,6 @@ imagePullSecrets:
 nameOverride: ""
 fullnameOverride: ""
 
-history:
-  max: 5
-
 serviceAccount:
   create: true
   automount: true
@@ -40,7 +37,7 @@ terminationGracePeriodSeconds: 10
 strategy:
   rollingUpdate:
     maxSurge: 25%
-    maxUnavailable: 25%
+    maxUnavailable: 0
   type: RollingUpdate
 
 service:
@@ -49,6 +46,7 @@ service:
   portCount: ${PORT_COUNT}
   nodeport:
     enabled: ${NODEPORT_ENABLED}
+    # 留空时由 K8s 自动分配 NodePort；envsubst 未设置 NODEPORT_PORT 时展开为空串
     nodePort: "${NODEPORT_PORT}"
 
 resources:
@@ -83,6 +81,13 @@ autoscaling:
   maxReplicas: ${HPA_MAX_REPLICAS}
   targetCPUUtilizationPercentage: ${HPA_TARGET_CPU}
   targetMemoryUtilizationPercentage: ${HPA_TARGET_MEM}
+
+# PDB 中断预算（独立于 HPA）；envsubst 未设置变量时展开为空，YAML 解析为 null，沿用随 HPA 生成的旧行为
+pdb:
+  # true=总是生成；false=不生成；留空(null)=随 HPA 生成
+  enabled: ${PDB_ENABLED}
+  # 整数（如 2）或百分比字符串（如 "50%"）；留空(null)=自动回退
+  minAvailable: ${PDB_MIN_AVAILABLE}
 
 volumes: 
   - name: localtime

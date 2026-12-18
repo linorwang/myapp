@@ -1,2 +1,4 @@
 # Helm generated files
 values-generated.yaml
+.dist/
+*.tgz

@@ -16,10 +16,6 @@ image:
 imagePullSecrets: 
   - name: my-registry-secret  # 替换为你的密钥名称
 
-# Helm 发布历史记录配置
-history:
-  max: 5
-
 # 服务配置
 service:
   type: ClusterIP  # ClusterIP 服务总是存在
@@ -30,9 +26,10 @@ service:
   portCount: 3
   nodeport:
     enabled: true  # 设置为 true 启用 NodePort 服务
-    # 当 enabled 为 true 时，需要设置 nodePort 值 (范围: 30000-32767)
+    # nodePort 为字符串，合法范围 30000-32767；留空 "" 则由 K8s 自动分配
+    # enabled=false 时本字段不生效，留空即可
     # NodePort也会自动计算: 主NodePort, 主NodePort+1, 主NodePort+2...
-    nodePort: 30080  # 可选，如果不设置，Kubernetes 会自动分配
+    nodePort: "30080"
 
 # 资源配置 - 根据实际需求调整
 resources:
@@ -51,6 +48,12 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 80
 
+# PDB 中断预算（可独立于 HPA 配置）
+# 不写 pdb 块时沿用旧行为：随 HPA 一起生成，minAvailable=minReplicas
+pdb:
+  enabled: true        # 显式开启，即使不开 HPA 也会生成
+  minAvailable: 1      # 也可写百分比，如 "50%"；留空 null 则自动回退
+
 # 节点选择器 - 用于调度到特定节点
 nodeSelector:
   environment: production
@@ -64,6 +67,7 @@ tolerations:
     effect: "NoSchedule"
 
 # 亲和性 - 用于Pod调度策略
+# 注意：一旦填写自定义 affinity，podAntiAffinity 的自动反亲和会整块跳过，二者不会合并（见 README「5 个必知的坑」第 4 条）
 affinity:
   podAntiAffinity:
     preferredDuringSchedulingIgnoredDuringExecution:
