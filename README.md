@@ -45,6 +45,11 @@ helm upgrade --install myapp . -n test --create-namespace
 > **不要直接改 `values.yaml`**，它是内置默认值。在自己的覆盖文件里只写要改的字段即可。
 > 部署前预览渲染结果：`helm template myapp . -f my-values.yaml`
 
+`--set` 的两个易错点：
+
+- **纯数字值用 `--set-string`**：如 tag 为 `11`、`1.27` 时，`--set` 会解析成数字，与 schema 的 string 类型冲突，`helm lint` 直接失败。写 `--set-string image.tag=11` 强制按字符串传入。
+- **数组下标要加引号**：如 `--set "httpRoute.hostnames[0]=myapp.example.com"`，否则 PowerShell 会把 `[0]` 当通配符解析。
+
 ## 常用参数速查
 
 完整定义见 [values.yaml](values.yaml)，取值约束见 [values.schema.json](values.schema.json)。
@@ -193,6 +198,11 @@ helm pull oci://registry.example.com/charts/myapp --version 1.2.1
 
 ### 注意事项
 
+- **地址必须是 `oci://` 双斜杠**：写成单斜杠 `oci:/registry.example.com/...` 不会被识别为 OCI 引用，Helm 按传统仓库解析并报迷惑性的 `Error: repo  not found`（repo 名被解析为空字符串）。
+- **两套凭证互不通用，别混淆**：
+  - `helm registry login registry.example.com`：用于**拉取/推送 Chart 包**，凭据存在本机 Helm 配置中；
+  - K8s 里的 `imagePullSecrets`（默认 `vma-harbor`）：用于 Pod 运行时**拉取业务镜像**，是集群中的 Secret。
+  - Chart 拉不下来查前者；Chart 能装但 Pod `ImagePullBackOff` 查后者（命名空间内 Secret 是否存在、是否有对应镜像仓库权限）。
 - **版本不可变**：OCI 以 version 作为 tag，重复 push 同一版本会被仓库拒绝；发新版先改 `Chart.yaml` 的 `version` 再打包推送。
 - **自建 HTTP / 自签证书仓库**：push、pull、install 时加 `--plain-http`（明文 HTTP）或 `--insecure-skip-tls-verify`（跳过证书校验）。
 - **覆盖值不进包**：`my-values.yaml` 是部署时通过 `-f` 传入的，不会被打进 tgz；同一 Chart 版本可配合不同 values 部署到多个环境。
@@ -249,12 +259,48 @@ httpRoute:
     environment: production
 ```
 
+### 用 CLI `--set` 配置（不写 values 文件）
+
+最简写法：只开开关并绑定域名，Gateway 与路由规则沿用内置默认值（`ingress-gateway/istio-ingress`、`PathPrefix: /` → 8080）：
+
+```bash
+helm upgrade --install myapp oci://registry.example.com/charts/myapp \
+  --version 1.2.1 -n test --create-namespace \
+  --set image.repository=registry.example.com/myapp \
+  --set-string image.tag=11 \
+  --set httpRoute.enabled=true \
+  --set "httpRoute.hostnames[0]=api.example.com"
+```
+
+Gateway 不是默认值、或需要显式写全规则时，逐个 `--set` 对应字段（数组下标从 0 递增，记得加引号）：
+
+```bash
+helm upgrade --install myapp oci://registry.example.com/charts/myapp \
+  --version 1.2.1 -n test --create-namespace \
+  --set httpRoute.enabled=true \
+  --set httpRoute.gatewayName=ingress-gateway \
+  --set httpRoute.gatewayNamespace=istio-ingress \
+  --set "httpRoute.hostnames[0]=api.example.com" \
+  --set "httpRoute.hostnames[1]=www.example.com" \
+  --set httpRoute.rules[0].path=/ \
+  --set httpRoute.rules[0].pathType=PathPrefix \
+  --set httpRoute.rules[0].port=8080
+```
+
+注意：`rules[].port` 必须是 Service 真实存在的端口——若用 `--set service.port=80` 改了服务端口，这里的 rule 端口也要同步改成 80，否则路由状态会 `ResolvedRefs=False`。
+
 部署后验证：
 
 ```bash
 kubectl get httproute -n test
 kubectl describe httproute myapp -n test
+
+# 查看 Gateway 是否接受路由（Accepted / ResolvedRefs 均应为 True）
+kubectl get httproute myapp -n test \
+  -o jsonpath="{.status.parents[0].conditions}"
 ```
+
+`Accepted=False` 多为 Gateway 名称/命名空间错误或跨命名空间未授权；`ResolvedRefs=False` 多为 backendRef 的 Service 名或端口不存在。
 
 ## 多端口命名规则
 
@@ -283,6 +329,18 @@ A：若用了强制反亲和（`podAntiAffinity.type=required`），Pod 数量�
 **Q：还需要用 sed 预处理 values.yaml 吗？**
 A：不需要。values.yaml 已是合法默认值，可直接部署；仅 CI 需要环境变量注入时，才用 values.template.yaml 生成 `-f` 覆盖文件。
 
+**Q：报 `Error: repo  not found`（repo 后两个空格）？**
+A：OCI 地址写成了单斜杠 `oci:/...`，Helm 无法识别为 OCI 引用且仓库名解析为空。改成 `oci://...` 双斜杠即可，详见上文 OCI 章节注意事项。
+
+**Q：报 `basic credential not found` 或 Chart 拉不下来？**
+A：先执行 `helm registry login <仓库域名>` 登录 OCI 仓库。注意它与集群内 `imagePullSecrets` 是两套独立凭证，前者管拉 Chart，后者管 Pod 拉镜像。
+
+**Q：Pod 报 `ImagePullBackOff`？**
+A：查目标命名空间内 `imagePullSecrets` 指定的 Secret 是否存在、是否对 `image.repository` 所在仓库有拉取权限；公共镜像可在覆盖文件里写 `imagePullSecrets: []` 清空默认密钥。
+
+**Q：纯数字 tag 用 `--set` 报 schema 校验失败？**
+A：`--set image.tag=11` 会被解析成数字而 schema 要求字符串，改用 `--set-string image.tag=11`。
+
 ## 附录：CI 中用环境变量生成配置（envsubst）
 
 流水线里可用 [values.template.yaml](values.template.yaml) 配合环境变量生成**覆盖文件**（通过 `-f` 传入，不替换 values.yaml）：
@@ -306,23 +364,3 @@ export HTTPROUTE_ENABLED=false HTTPROUTE_GATEWAY_NAME="ingress-gateway" \
 envsubst < values.template.yaml > values-generated.yaml
 helm upgrade --install myapp . -f values-generated.yaml -n test --create-namespace
 ```
-
-## 更新日志
-
-### v1.2.1
-- 修复 Deployment `selector.matchLabels` 含易变标签（version、kuboard layer）导致升级改版本或端口时报 immutable 错误的问题，selector 改为只含不可变的 `name` + `instance`
-- 修复 HTTPRoute `pathType` 枚举错误：移除 Ingress 风格的 `Prefix`，改为 Gateway API 合法值 `PathPrefix` / `Exact` / `RegularExpression`，schema 同步校验，旧值会被直接拒绝
-- 新增多端口边界校验：`port + portCount - 1` 超过 65535、手填 NodePort 末端口超过 32767 时在 `helm template/lint` 阶段直接报错，不再等到 apply 被集群拒绝
-- 修复 PDB 默认值可能卡死节点驱逐：`pdb.minAvailable` 留空时由原来的 `minAvailable=副本数` 改为渲染 `maxUnavailable: 1`，单副本场景也能正常 drain；显式填写时仍使用 `minAvailable`
-
-### v1.2.0
-- 探针端口与 `service.port` 自动联动：探针端口等于主端口时渲染为命名端口 `http`，改端口无需再手动同步三个探针
-- PDB 与 HPA 解耦：新增独立 `pdb.enabled` / `pdb.minAvailable`（支持整数与百分比），不配置时完全沿用旧行为
-- `service.nodeport.nodePort` 放宽：`enabled=false` 时允许留空；开启时留空则由 K8s 自动分配 NodePort
-- envsubst 新增 `PDB_ENABLED` / `PDB_MIN_AVAILABLE` 变量，`NODEPORT_PORT` 改为可选
-
-### v1.1.0
-- 对齐 Helm 4（兼容 Helm 3）：内置合法默认值，开箱即用，移除 sed 预处理；新增 values.schema.json 校验；envsubst 改为生成 `-f` 覆盖文件；统一多端口命名为 `http-N`
-
-### v1.0.1
-- 修复模板布尔值比较、多端口命名及 sed 分隔符等早期问题
